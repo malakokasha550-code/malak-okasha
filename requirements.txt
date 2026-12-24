@@ -1,5 +1,8 @@
+t
+Requirements · TXT
 streamlit
-anthropic
+google-genai
 sentence-transformers
 numpy
 python-dotenv
+ 
