@@ -125,14 +125,27 @@ if question := st.chat_input("إيه اللي شاغل بالك الليلة؟")
     with st.chat_message("assistant"):
         try:
             client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-            stream = client.models.generate_content_stream(
-                model=MODEL,
-                contents=contents,
-                config=types.GenerateContentConfig(system_instruction=SYSTEM),
-            )
-            answer = st.write_stream(chunk.text or "" for chunk in stream)
+            config = types.GenerateContentConfig(system_instruction=SYSTEM)
+
+            def reply():
+                # لو الموديل الأساسي مزحوم، نجرب الاحتياطي
+                for model_id in (MODEL, "gemini-3.5-flash-lite"):
+                    started = False
+                    try:
+                        for chunk in client.models.generate_content_stream(
+                                model=model_id, contents=contents, config=config):
+                            started = True
+                            yield chunk.text or ""
+                        return
+                    except errors.APIError as error:
+                        if started or error.code != 503 or model_id != MODEL:
+                            raise
+
+            answer = st.write_stream(reply())
         except errors.APIError as error:
-            if error.code == 429:
+            if error.code == 503:
+                st.error("فيه زحمة دلوقتي. استنى دقيقة وابعت سؤالك تاني.")
+            elif error.code == 429:
                 st.error("وصلنا لحد الباقة المجانية. استنى شوية وجرب تاني.")
             else:
                 st.error(f"حصلت مشكلة في الاتصال: {error}")
