@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from sentence_transformers import SentenceTransformer
 
 load_dotenv()
-BOOKS = Path(__file__).parent / "books"
+BOOKS = Path(__file__).parent
 MODEL = os.getenv("MODEL", "claude-sonnet-5-6")
 
 SYSTEM = """أنت "ونيس"، رفيق هادئ لأسئلة ليالي الشتاء الفلسفية والأدبية والوجودية.
