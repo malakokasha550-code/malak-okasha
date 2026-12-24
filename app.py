@@ -1,15 +1,16 @@
 import os
 from pathlib import Path
 
-import anthropic
 import numpy as np
 import streamlit as st
 from dotenv import load_dotenv
+from google import genai
+from google.genai import errors, types
 from sentence_transformers import SentenceTransformer
 
 load_dotenv()
 BOOKS = Path(__file__).parent
-MODEL = os.getenv("MODEL", "claude-sonnet-5-6")
+MODEL = os.getenv("MODEL", "gemini-3.8-flash")
 
 SYSTEM = """أنت "ونيس"، رفيق هادئ لأسئلة ليالي الشتاء الفلسفية والأدبية والوجودية.
 - رد بلغة السائل ولهجته، بدفء ومن غير وعظ.
@@ -38,6 +39,7 @@ def load_library():
     vectors = model.encode([f"passage: {c}" for _, c in chunks], normalize_embeddings=True)
     return model, chunks, vectors
 
+
 def search(question, k=5):
     model, chunks, vectors = load_library()
     query = model.encode(f"query: {question}", normalize_embeddings=True)
@@ -54,8 +56,8 @@ st.caption("لأسئلة ليالي الشتا")
 if not load_library()[1]:
     st.warning("حطي كتاب واحد على الأقل بصيغة ‎.txt في فولدر books وبعدين أعيدي التشغيل.")
     st.stop()
-if not os.getenv("ANTHROPIC_API_KEY"):
-    st.warning("ضيفي ANTHROPIC_API_KEY في ملف ‎.env")
+if not os.getenv("GEMINI_API_KEY"):
+    st.warning("ضيفي GEMINI_API_KEY في Secrets")
     st.stop()
 
 history = st.session_state.setdefault("history", [])
@@ -68,16 +70,27 @@ if question := st.chat_input("إيه اللي شاغل بالك الليلة؟")
     passages = search(f"{previous}\n{question}")
     context = "\n\n".join(f"[المصدر: {name}]\n{part}" for name, part in passages)
     prompt = f"<passages>\n{context}\n</passages>\n\nالسؤال: {question}"
-    messages = history[-8:] + [{"role": "user", "content": prompt}]
+    contents = [
+        types.Content(role="model" if m["role"] == "assistant" else "user",
+                      parts=[types.Part(text=m["content"])])
+        for m in history[-8:]
+    ]
+    contents.append(types.Content(role="user", parts=[types.Part(text=prompt)]))
 
     with st.chat_message("assistant"):
         try:
-            with anthropic.Anthropic().messages.stream(
-                model=MODEL, max_tokens=4000, system=SYSTEM, messages=messages
-            ) as stream:
-                answer = st.write_stream(stream.text_stream)
-        except anthropic.APIError as error:
-            st.error(f"حصلت مشكلة في الاتصال: {error}")
+            client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+            stream = client.models.generate_content_stream(
+                model=MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=SYSTEM),
+            )
+            answer = st.write_stream(chunk.text or "" for chunk in stream)
+        except errors.APIError as error:
+            if error.code == 429:
+                st.error("وصلنا لحد الباقة المجانية. استنى شوية وجرب تاني.")
+            else:
+                st.error(f"حصلت مشكلة في الاتصال: {error}")
             st.stop()
         with st.expander("المقاطع اللي رجعتلها"):
             for name, part in passages:
