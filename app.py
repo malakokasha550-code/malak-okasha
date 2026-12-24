@@ -1,3 +1,4 @@
+import html
 import os
 from pathlib import Path
 
@@ -48,31 +49,67 @@ def search(question, k=5):
 
 
 st.set_page_config(page_title=APP_NAME, page_icon="🕯️")
-st.markdown("<style>.stMarkdown, textarea {direction: rtl; text-align: right;}</style>",
-            unsafe_allow_html=True)
-st.caption("Created by Malak Okasha")
-st.title(f"🕯️ {APP_NAME}")
-st.caption("لأسئلة ليالي الشتا")
+
+# ألوان المكتبة: خشب الجوز، ورق قديم، نحاس، ونور الشمعة
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Reem+Kufi:wght@500;700&display=swap');
+.stApp {background: radial-gradient(ellipse 70% 45% at 50% 0%, #5a3a1c 0%, #2a1a10 55%, #180f0a 100%) fixed;}
+header[data-testid="stHeader"], [data-testid="stBottom"] > div {background: transparent;}
+.stApp, .stMarkdown p, .stMarkdown li, textarea {font-family: 'Amiri', serif; color: #efe0bd;}
+.stMarkdown, textarea {direction: rtl; text-align: right;}
+.stMarkdown p {font-size: 1.15rem; line-height: 1.9;}
+.hero {direction: rtl; text-align: center; padding: 1rem 0 1.5rem;}
+.hero h1 {font-family: 'Reem Kufi', sans-serif; font-size: clamp(3.5rem, 16vw, 6rem);
+  color: #e8b964; text-shadow: 0 0 35px rgba(255,170,60,.45); margin: 0; padding: 0;}
+.hero p {text-align: center; margin: .3rem 0;}
+.arch {border: 2px solid #9c7636; outline: 1px solid #9c7636; outline-offset: 6px;
+  border-radius: 180px 180px 6px 6px; max-width: 360px; margin: 1rem auto; padding: 3rem 1rem 0;}
+.shelf {height: 70px; margin: 1.5rem -1rem 0; border-bottom: 10px solid #6b4423;
+  background: repeating-linear-gradient(90deg, #6e2f25 0 18px, #180f0a 18px 20px,
+  #2f4a3a 20px 34px, #180f0a 34px 36px, #8a6a2f 36px 60px, #180f0a 60px 62px,
+  #2c3550 62px 74px, #180f0a 74px 76px);}
+.stButton {display: flex; justify-content: center;}
+.stButton button {background: #e8b964; border: 0; border-radius: 4px; padding: .6rem 2rem;}
+.stButton button p {color: #2a1a10; font-weight: 700;}
+[data-testid="stChatMessage"] {background: rgba(239,224,189,.07); border: 1px solid #6b4f2a; direction: rtl;}
+[data-testid="stChatInput"] > div {background: #2a1a10; border: 1px solid #9c7636;}
+[data-testid="stExpander"] {border-color: #6b4f2a; direction: rtl;}
+section[data-testid="stSidebar"] {background: #1d120b;}
+.credit {text-align: center; opacity: .6; font-size: .85rem; direction: ltr;}
+</style>""", unsafe_allow_html=True)
+
+
+def hero(line, sub):
+    st.markdown(f'<div class="hero"><div class="arch"><h1>{APP_NAME}</h1><p>{line}</p>'
+                f'<div class="shelf"></div></div><p>{sub}</p></div>', unsafe_allow_html=True)
+
 
 if not st.user.is_logged_in:
-    st.write("سجلي دخولك علشان تبدأي الكلام.")
+    hero("ونيس ليالي الشتا", "اقعد جنب النور، واحكيلي اللي شاغل بالك.")
     st.button("الدخول بحساب Google", on_click=st.login)
+    st.markdown('<p class="credit">Created by Malak Okasha</p>', unsafe_allow_html=True)
     st.stop()
-st.sidebar.write(f"أهلاً {st.user.get('name', '')}")
+
+name = html.escape(str(st.user.get("given_name") or st.user.get("name") or "يا صاحبي"))
 st.sidebar.button("تسجيل الخروج", on_click=st.logout)
 
 if not load_library()[1]:
-    st.warning("حطي كتاب واحد على الأقل بصيغة ‎.txt في فولدر books وبعدين أعيدي التشغيل.")
+    st.warning("مفيش كتب. حطي ملفات ‎.txt جنب app.py.")
     st.stop()
 if not os.getenv("GEMINI_API_KEY", "").isascii() or not os.getenv("GEMINI_API_KEY"):
     st.warning("مفتاح GEMINI_API_KEY ناقص أو فيه حروف عربي. صلحيه في Secrets")
     st.stop()
 
 history = st.session_state.setdefault("history", [])
+greeting = st.empty()
+if not history:
+    with greeting.container():
+        hero(f"أهلاً يا {name}", "المكتبة هادية الليلة. تحب نتكلم في إيه؟")
 for message in history:
     st.chat_message(message["role"]).markdown(message["content"])
 
 if question := st.chat_input("إيه اللي شاغل بالك الليلة؟"):
+    greeting.empty()
     st.chat_message("user").markdown(question)
     previous = history[-2]["content"] if history else ""
     passages = search(f"{previous}\n{question}")
