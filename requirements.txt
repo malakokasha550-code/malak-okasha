@@ -1,8 +1,5 @@
-t
-Requirements · TXT
 streamlit
 google-genai
 sentence-transformers
 numpy
 python-dotenv
- 
