@@ -29,8 +29,8 @@ def split(text, size=900, overlap=150):
 @st.cache_resource(show_spinner="ونيس بيقرا الكتب...")
 def load_library():
     model = SentenceTransformer("intfloat/multilingual-e5-small")
-    chunks = []
-   for file in sorted(BOOKS.glob("* - *.txt")):
+        chunks = []
+for file in sorted(BOOKS.glob("* - *.txt")):
         text = file.read_text(encoding="utf-8-sig")
         chunks += [(file.stem, part) for part in split(text) if part.strip()]
     if not chunks:
