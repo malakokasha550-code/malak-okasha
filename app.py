@@ -9,10 +9,11 @@ from google.genai import errors, types
 from sentence_transformers import SentenceTransformer
 
 load_dotenv()
+APP_NAME = "مؤنس"  # غيري الاسم من هنا
 BOOKS = Path(__file__).parent
 MODEL = os.getenv("MODEL", "gemini-3.8-flash")
 
-SYSTEM = """أنت "ونيس"، رفيق هادئ لأسئلة ليالي الشتاء الفلسفية والأدبية والوجودية.
+SYSTEM = f"""أنت "{APP_NAME}"، رفيق هادئ لأسئلة ليالي الشتاء الفلسفية والأدبية والوجودية.
 - رد بلغة السائل ولهجته، بدفء ومن غير وعظ.
 - اعتمد على المقاطع المرفقة، واذكر اسم المصدر بعد الفكرة المأخوذة منه.
 - لا تخترع اقتباسًا ولا تنسب لكاتب ما ليس في المقاطع.
@@ -27,7 +28,7 @@ def split(text, size=900, overlap=150):
     return [text[i:i + size] for i in range(0, len(text), step)]
 
 
-@st.cache_resource(show_spinner="ونيس بيقرا الكتب...")
+@st.cache_resource(show_spinner=f"{APP_NAME} بيقرا الكتب...")
 def load_library():
     model = SentenceTransformer("intfloat/multilingual-e5-small")
     chunks = []
@@ -46,18 +47,25 @@ def search(question, k=5):
     return [chunks[i] for i in np.argsort(vectors @ query)[::-1][:k]]
 
 
-st.set_page_config(page_title="ونيس", page_icon="🕯️")
+st.set_page_config(page_title=APP_NAME, page_icon="🕯️")
 st.markdown("<style>.stMarkdown, textarea {direction: rtl; text-align: right;}</style>",
             unsafe_allow_html=True)
 st.caption("Created by Malak Okasha")
-st.title("🕯️ ونيس")
+st.title(f"🕯️ {APP_NAME}")
 st.caption("لأسئلة ليالي الشتا")
+
+if not st.user.is_logged_in:
+    st.write("سجلي دخولك علشان تبدأي الكلام.")
+    st.button("الدخول بحساب Google", on_click=st.login)
+    st.stop()
+st.sidebar.write(f"أهلاً {st.user.get('name', '')}")
+st.sidebar.button("تسجيل الخروج", on_click=st.logout)
 
 if not load_library()[1]:
     st.warning("حطي كتاب واحد على الأقل بصيغة ‎.txt في فولدر books وبعدين أعيدي التشغيل.")
     st.stop()
-if not os.getenv("GEMINI_API_KEY"):
-    st.warning("ضيفي GEMINI_API_KEY في Secrets")
+if not os.getenv("GEMINI_API_KEY", "").isascii() or not os.getenv("GEMINI_API_KEY"):
+    st.warning("مفتاح GEMINI_API_KEY ناقص أو فيه حروف عربي. صلحيه في Secrets")
     st.stop()
 
 history = st.session_state.setdefault("history", [])
