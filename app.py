@@ -136,8 +136,9 @@ if db and email:
         for chat in chats:
             st.sidebar.button(chat["title"], key=f"chat-{chat['id']}",
                               on_click=open_chat, args=(chat["id"],))
-    except Exception:
+    except Exception as error:
         st.sidebar.warning("مش قادر أجيب المحادثات القديمة دلوقتي.")
+        st.sidebar.code(f"{type(error).__name__}: {error}"[:400])
 
 history = st.session_state.setdefault("history", [])
 greeting = st.empty()
