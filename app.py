@@ -1,5 +1,7 @@
+import hashlib
 import html
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 from sentence_transformers import SentenceTransformer
+from supabase import create_client
 
 load_dotenv()
 APP_NAME = "مؤنس"  # غيري الاسم من هنا
@@ -38,6 +41,12 @@ def load_library():
         chunks += [(file.stem, part) for part in split(text) if part.strip()]
     if not chunks:
         return model, [], None
+    index = BOOKS / "index.npz"
+    key = hashlib.sha256("".join(c for _, c in chunks).encode()).hexdigest()
+    if index.exists():
+        saved = np.load(index)
+        if str(saved["key"]) == key:
+            return model, chunks, saved["vectors"].astype("float32")
     vectors = model.encode([f"passage: {c}" for _, c in chunks], normalize_embeddings=True)
     return model, chunks, vectors
 
@@ -100,6 +109,36 @@ if not os.getenv("GEMINI_API_KEY", "").isascii() or not os.getenv("GEMINI_API_KE
     st.warning("مفتاح GEMINI_API_KEY ناقص أو فيه حروف عربي. صلحيه في Secrets")
     st.stop()
 
+# حفظ المحادثات لكل إيميل في Supabase
+db = None
+if os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_KEY"):
+    db = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+email = st.user.get("email")
+
+
+def new_chat():
+    st.session_state.history = []
+    st.session_state.chat_id = None
+
+
+def open_chat(chat_id):
+    row = (db.table("chats").select("messages").eq("id", chat_id)
+           .eq("email", email).single().execute())
+    st.session_state.history = row.data["messages"]
+    st.session_state.chat_id = chat_id
+
+
+st.sidebar.button("➕ محادثة جديدة", on_click=new_chat)
+if db and email:
+    try:
+        chats = (db.table("chats").select("id,title").eq("email", email)
+                 .order("updated_at", desc=True).limit(30).execute().data)
+        for chat in chats:
+            st.sidebar.button(chat["title"], key=f"chat-{chat['id']}",
+                              on_click=open_chat, args=(chat["id"],))
+    except Exception:
+        st.sidebar.warning("مش قادر أجيب المحادثات القديمة دلوقتي.")
+
 history = st.session_state.setdefault("history", [])
 greeting = st.empty()
 if not history:
@@ -156,3 +195,15 @@ if question := st.chat_input("إيه اللي شاغل بالك الليلة؟")
 
     history += [{"role": "user", "content": question},
                 {"role": "assistant", "content": answer}]
+
+    if db and email:
+        data = {"email": email, "title": history[0]["content"][:40], "messages": history,
+                "updated_at": datetime.now(timezone.utc).isoformat()}
+        try:
+            if st.session_state.get("chat_id"):
+                (db.table("chats").update(data).eq("id", st.session_state.chat_id)
+                 .eq("email", email).execute())
+            else:
+                st.session_state.chat_id = db.table("chats").insert(data).execute().data[0]["id"]
+        except Exception:
+            st.warning("الرد وصل، بس المحادثة متحفظتش.")
